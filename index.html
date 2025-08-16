@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Schnittmaß‑Rechner</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin:24px; background:#f7f7f8; }
+    h1 { margin-top: 0; }
+    .card { background:#fff; border:1px solid #e4e6eb; border-radius:12px; padding:16px; max-width: 900px; }
+    .grid { display:grid; grid-template-columns: 1fr 220px; gap:10px 16px; align-items:center; }
+    label { font-weight:600; }
+    input { padding:10px; border:1px solid #cfd3da; border-radius:8px; font-size:14px; width:100%; }
+    .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+    button { padding:10px 14px; border-radius:8px; border:1px solid #0b6efd; background:#0b6efd; color:white; font-weight:600; cursor:pointer; }
+    button.secondary { background:#fff; color:#0b6efd; }
+    .muted { color:#555; font-size:13px; }
+    .ok { color:#0a7a0a; font-weight:600; }
+    .err { color:#b00020; font-weight:600; }
+    .results { margin-top:12px; padding:12px; border:1px solid #e4e6eb; border-radius:10px; background:#fafafa; }
+    ul { margin:6px 0 0 20px; }
+    .note { background:#fff8e1; border:1px solid #ffe082; padding:8px 12px; border-radius:8px; margin-top:10px; }
+    .errorbox { margin-top:10px; background:#ffebee; border:1px solid #ef9a9a; color:#b00020; padding:8px 12px; border-radius:8px; display:none; white-space:pre-wrap; }
+  </style>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0b6efd">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+</head>
+<body>
+  <h1>Schnittmaß‑Rechner</h1>
+  <div class="card">
+    <p class="muted">Gib Korpusmaße, Kantenstärke, Spaltmaß und Aufteilung an. Ergebnisse aktualisieren sich automatisch.</p>
+    <div class="grid">
+      <label for="kb">Korpusbreite (mm)</label><input id="kb" type="number" step="0.1" value="600">
+      <label for="kh">Korpushöhe (mm)</label><input id="kh" type="number" step="0.1" value="720">
+      <label for="kante">Kantenstärke je Seite (mm)</label><input id="kante" type="number" step="0.1" value="2">
+      <label for="spalt">Spaltmaß umlaufend (mm)</label><input id="spalt" type="number" step="0.1" value="2">
+      <label for="n">Anzahl Fronten horizontal (n)</label><input id="n" type="number" min="1" step="1" value="1">
+      <label for="m">Anzahl Fronten vertikal (m)</label><input id="m" type="number" min="1" step="1" value="1">
+    </div>
+    <div class="row">
+      <button id="reset" class="secondary" type="button">Zurücksetzen</button>
+      <span id="status" class="muted">Noch nicht berechnet.</span>
+    </div>
+    <div class="results">
+      <div id="summary"></div>
+      <div id="list"></div>
+      <div class="note">
+        Formel — Breite = (Korpusbreite − 2·Spalt − (n−1)·Spalt − 2·Kante) ÷ n; 
+        Höhe = (Korpushöhe − 2·Spalt − (m−1)·Spalt − 2·Kante) ÷ m.
+      </div>
+    </div>
+    <div id="errorbox" class="errorbox"></div>
+  </div>
+
+<script>
+window.addEventListener('error', function(e){
+  const box = document.getElementById('errorbox');
+  box.style.display = 'block';
+  box.textContent = 'JavaScript-Fehler: ' + (e.message || e);
+});
+
+function val(id){
+  const raw = document.getElementById(id).value;
+  const num = parseFloat((raw||'').toString().replace(',', '.'));
+  return Number.isFinite(num) ? num : NaN;
+}
+function intAtLeast(id, minv){
+  let x = Math.floor(val(id));
+  if(!Number.isFinite(x) || x < minv) x = minv;
+  document.getElementById(id).value = x;
+  return x;
+}
+function compute(){
+  const kb = val('kb'), kh = val('kh'), k = val('kante'), s = val('spalt');
+  const n = intAtLeast('n',1), m = intAtLeast('m',1);
+  const status = document.getElementById('status');
+  const summary = document.getElementById('summary');
+  const list = document.getElementById('list');
+  list.innerHTML = ''; summary.textContent='';
+
+  if([kb,kh,k,s].some(x => !Number.isFinite(x))){
+    status.className = 'err'; status.textContent = 'Bitte Eingaben prüfen.'; return;
+  }
+  const nutzB = kb - 2*s - (n-1)*s - 2*k;
+  const nutzH = kh - 2*s - (m-1)*s - 2*k;
+  if(nutzB <= 0 || nutzH <= 0){
+    status.className = 'err'; status.textContent = 'Nutzmaße ≤ 0 – Spalt/Kante/Anzahl prüfen.'; return;
+  }
+  const segB = nutzB / n, segH = nutzH / m;
+  status.className = 'ok'; status.textContent = 'Berechnung aktuell.';
+  summary.className = 'ok'; summary.textContent = `Segmentmaß: ${segB.toFixed(2)} × ${segH.toFixed(2)} mm (B × H)`;
+  const total = n*m, ul = document.createElement('ul');
+  for(let i=1;i<=total;i++){
+    const li = document.createElement('li');
+    li.textContent = `Front ${i}: ${segB.toFixed(2)} × ${segH.toFixed(2)} mm`;
+    ul.appendChild(li);
+  }
+  list.appendChild(ul);
+}
+function attach(){
+  ['kb','kh','kante','spalt','n','m'].forEach(id => {
+    ['input','change'].forEach(evt => document.getElementById(id).addEventListener(evt, compute));
+  });
+  document.getElementById('reset').addEventListener('click', () => {
+    document.getElementById('kb').value = 600;
+    document.getElementById('kh').value = 720;
+    document.getElementById('kante').value = 2;
+    document.getElementById('spalt').value = 2;
+    document.getElementById('n').value = 1;
+    document.getElementById('m').value = 1;
+    compute();
+  });
+  compute();
+}
+document.addEventListener('DOMContentLoaded', attach);
+</script>
+<script>
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./service-worker.js').catch(console.error);
+  });
+}
+</script>
+</body>
+</html>
